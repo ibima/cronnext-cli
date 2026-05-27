@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // Schedule is a parsed five-field cron expression.
@@ -130,4 +131,45 @@ func parseField(spec string, min, max int) (map[int]bool, bool, error) {
 		return nil, false, fmt.Errorf("empty field")
 	}
 	return values, star, nil
+}
+
+// Next returns the first matching time strictly after the given moment.
+func (s *Schedule) Next(after time.Time) time.Time {
+	t := after.Truncate(time.Minute).Add(time.Minute)
+	limit := t.AddDate(5, 0, 0)
+	for t.Before(limit) {
+		if !s.month[int(t.Month())] {
+			t = time.Date(t.Year(), t.Month()+1, 1, 0, 0, 0, 0, t.Location())
+			continue
+		}
+		if !s.dayMatches(t) {
+			t = time.Date(t.Year(), t.Month(), t.Day()+1, 0, 0, 0, 0, t.Location())
+			continue
+		}
+		if !s.hour[t.Hour()] {
+			t = time.Date(t.Year(), t.Month(), t.Day(), t.Hour()+1, 0, 0, 0, t.Location())
+			continue
+		}
+		if !s.minute[t.Minute()] {
+			t = t.Add(time.Minute)
+			continue
+		}
+		return t
+	}
+	return time.Time{}
+}
+
+func (s *Schedule) dayMatches(t time.Time) bool {
+	day := s.day[t.Day()]
+	weekday := s.weekday[int(t.Weekday())]
+	if s.dayStar && s.weekStar {
+		return true
+	}
+	if s.dayStar {
+		return weekday
+	}
+	if s.weekStar {
+		return day
+	}
+	return day || weekday
 }

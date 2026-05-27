@@ -4,6 +4,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"time"
 )
 
 func main() {
@@ -15,12 +16,38 @@ func main() {
 		flag.PrintDefaults()
 	}
 	flag.Parse()
-	_ = count
-	_ = from
 	if flag.NArg() != 1 {
 		flag.Usage()
 		os.Exit(2)
 	}
-	fmt.Fprintln(os.Stderr, "cron planner is not wired up yet")
-	os.Exit(1)
+	if *count < 1 {
+		fmt.Fprintln(os.Stderr, "count must be at least 1")
+		os.Exit(2)
+	}
+
+	start := time.Now()
+	if *from != "" {
+		parsed, err := time.Parse(time.RFC3339, *from)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "invalid --from: %v\n", err)
+			os.Exit(2)
+		}
+		start = parsed
+	}
+
+	schedule, err := Parse(flag.Arg(0))
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "invalid expression: %v\n", err)
+		os.Exit(2)
+	}
+
+	next := schedule.Next(start)
+	for i := 0; i < *count; i++ {
+		if next.IsZero() {
+			fmt.Fprintln(os.Stderr, "no upcoming run found within five years")
+			os.Exit(1)
+		}
+		fmt.Println(next.Format("2006-01-02 15:04 MST"))
+		next = schedule.Next(next)
+	}
 }
